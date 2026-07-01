@@ -1,25 +1,45 @@
 # Q8 — Local LLM Structured-Output Service
 
-## Setup
+## Option A: Deploy to Render (recommended — no local setup)
 
-```bash
-# 1. Make sure Ollama is running with llama3.2 (from Q7 setup)
-ollama serve   # in one terminal
+The regex fallback works without any LLM, so this can run as a cloud service.
 
-# 2. Run the FastAPI service
+1. Push this folder as a Render Web Service (same as Q1/Q5/Q6).
+2. Build: `pip install -r requirements.txt`
+3. Start: `uvicorn main:app --host 0.0.0.0 --port $PORT`
+4. Submit: `https://your-service.onrender.com/extract`
+
+---
+
+## Option B: Run locally with Ollama + Tunnel
+
+> **IMPORTANT:** You need TWO tunnels — one for Q7 (Ollama direct) and one for Q8 (FastAPI wrapper).
+> Do NOT reuse the Q7 tunnel URL for Q8.
+
+```powershell
+# Terminal 1 — Ollama (Q7 already running here)
+$env:OLLAMA_ORIGINS="*"
+ollama serve        # port 11434
+
+# Terminal 2 — FastAPI wrapper for Q8
+cd q8_llm_extract
 pip install -r requirements.txt
-uvicorn main:app --host 0.0.0.0 --port 8001
+uvicorn main:app --host 0.0.0.0 --port 8002
 
-# 3. Expose via tunnel
-cloudflared tunnel --url http://localhost:8001
-
-# 4. Submit: https://<tunnel>.trycloudflare.com/extract
+# Terminal 3 — separate tunnel for Q8 (points to port 8002, NOT 11434)
+cloudflared tunnel --url http://localhost:8002
 ```
 
-## Test locally
+Submit the **port 8002** tunnel URL + `/extract`, e.g.:
+`https://xyz-new-tunnel.trycloudflare.com/extract`
+
+## Verify it works first
 
 ```bash
-curl -X POST http://localhost:8001/extract \
+curl http://localhost:8002/health
+# should return {"status":"ok"}
+
+curl -X POST http://localhost:8002/extract \
   -H "Content-Type: application/json" \
-  -d '{"text": "Invoice from Acme Corp. Amount due: $1500.00 USD. Due date: 2026-07-15"}'
+  -d '{"text": "Invoice from Acme-1234 Industries Ltd. Amount: $1500.00 USD. Due: 2026-07-15"}'
 ```
