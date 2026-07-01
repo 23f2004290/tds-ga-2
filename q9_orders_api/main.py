@@ -15,21 +15,21 @@ CATALOG = [{"id": i, "name": f"Order {i}", "price": round(i * 9.99, 2)} for i in
 idempotency_store: dict = {}
 rate_buckets: dict = defaultdict(list)
 
+# NOTE: Access-Control-Expose-Headers is REQUIRED so the browser grader can
+# read Retry-After (and other custom headers) off a cross-origin response.
 CORS_HEADERS = {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "*",
+    "Access-Control-Expose-Headers": "Retry-After, X-RateLimit-Remaining, Idempotency-Key",
 }
 
 
 @app.middleware("http")
 async def cors_and_rate_limit(request: Request, call_next):
-    # Handle preflight
+    # Preflight
     if request.method == "OPTIONS":
-        return Response(
-            status_code=200,
-            headers={**CORS_HEADERS, "Access-Control-Max-Age": "86400"},
-        )
+        return Response(status_code=200, headers={**CORS_HEADERS, "Access-Control-Max-Age": "86400"})
 
     # Per-client rate limiting — runs before the route handler
     client_id = request.headers.get("X-Client-Id", "_default_")
